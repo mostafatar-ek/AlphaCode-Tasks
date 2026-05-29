@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Orders – ShopNow</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header class="navbar" id="navbar"></header>
+
+  <main class="container">
+    <h1 class="page-title">My Orders</h1>
+    <div id="successBanner"></div>
+    <div id="content"><p class="loading">Loading…</p></div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    renderNavbar();
+    if (!getToken()) window.location.href = '/login.html';
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('success')) {
+      document.getElementById('successBanner').innerHTML =
+        `<div class="alert alert-success">Order #${params.get('success')} placed successfully! Thank you for your purchase.</div>`;
+    }
+
+    async function loadOrders() {
+      const el = document.getElementById('content');
+      try {
+        const orders = await api.orders.list();
+        if (!orders.length) {
+          el.innerHTML = `
+            <div class="empty-state">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+              <h3>No orders yet</h3>
+              <p>Your order history will appear here.</p>
+              <br><a href="/index.html" class="btn-primary" style="display:inline-block;padding:.6rem 1.5rem">Shop Now</a>
+            </div>`;
+          return;
+        }
+        el.innerHTML = orders.map(order => `
+          <div class="order-card">
+            <div class="order-header">
+              <h4>Order #${order.id}</h4>
+              <span class="badge ${order.status}">${order.status}</span>
+              <span style="color:var(--muted);font-size:.85rem">${new Date(order.created_at).toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'})}</span>
+            </div>
+            <div class="order-items-preview">
+              ${order.items.map(item => `
+                <div class="order-item-thumb">
+                  <img src="${item.image_url}" alt="${item.name}">
+                  <span>${item.name} × ${item.quantity}</span>
+                </div>
+              `).join('')}
+            </div>
+            <div class="order-footer">
+              <span style="color:var(--muted)">${order.shipping_address}</span>
+              <strong>$${order.total.toFixed(2)}</strong>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) { el.innerHTML = `<p class="loading">${e.message}</p>`; }
+    }
+
+    loadOrders();
+  </script>
+</body>
+</html>

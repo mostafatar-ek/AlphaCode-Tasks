@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Product – ShopNow</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header class="navbar" id="navbar"></header>
+
+  <main class="container">
+    <a class="back-link" href="/index.html">&#8592; Back to Products</a>
+    <div id="content"><p class="loading">Loading…</p></div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    renderNavbar();
+
+    const id = new URLSearchParams(location.search).get('id');
+    if (!id) location.href = '/index.html';
+
+    let qty = 1;
+    let product = null;
+
+    function setQty(n) {
+      if (!product) return;
+      qty = Math.max(1, Math.min(n, product.stock));
+      document.getElementById('qtyVal').textContent = qty;
+    }
+
+    async function load() {
+      try {
+        product = await api.products.get(id);
+        document.title = `${product.name} – ShopNow`;
+        document.getElementById('content').innerHTML = `
+          <div class="product-detail">
+            <img src="${product.image_url}" alt="${product.name}">
+            <div class="detail-info">
+              <p class="detail-category">${product.category}</p>
+              <h1>${product.name}</h1>
+              <div class="detail-price">$${product.price.toFixed(2)}</div>
+              <p class="detail-desc">${product.description}</p>
+              <div class="card-stock ${product.stock === 0 ? 'out' : product.stock <= 3 ? 'low' : ''}">
+                ${product.stock === 0 ? 'Out of stock' : product.stock <= 3 ? `Only ${product.stock} left!` : `${product.stock} in stock`}
+              </div>
+              ${product.stock > 0 ? `
+                <div class="qty-row" style="margin-top:1.25rem">
+                  <button class="qty-btn" onclick="setQty(qty-1)">−</button>
+                  <span class="qty-val" id="qtyVal">1</span>
+                  <button class="qty-btn" onclick="setQty(qty+1)">+</button>
+                </div>
+                <button class="btn-primary" id="addBtn" onclick="addToCart()">Add to Cart</button>
+              ` : `<button class="btn-primary" disabled>Out of Stock</button>`}
+              <div id="msg" style="margin-top:.75rem"></div>
+            </div>
+          </div>
+        `;
+      } catch (e) {
+        document.getElementById('content').innerHTML = `<p class="loading">${e.message}</p>`;
+      }
+    }
+
+    async function addToCart() {
+      if (!getToken()) { window.location.href = '/login.html'; return; }
+      const btn = document.getElementById('addBtn');
+      btn.disabled = true; btn.textContent = 'Adding…';
+      try {
+        await api.cart.add({ product_id: product.id, quantity: qty });
+        document.getElementById('msg').innerHTML = '<div class="alert alert-success">Added to cart!</div>';
+        refreshCartCount();
+      } catch (err) {
+        document.getElementById('msg').innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      } finally {
+        btn.disabled = false; btn.textContent = 'Add to Cart';
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>

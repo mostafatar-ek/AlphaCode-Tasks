@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cart – ShopNow</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header class="navbar" id="navbar"></header>
+
+  <main class="container">
+    <h1 class="page-title">Shopping Cart</h1>
+    <div id="content"><p class="loading">Loading…</p></div>
+  </main>
+
+  <!-- Checkout Modal -->
+  <div class="modal-overlay" id="checkoutModal" style="display:none">
+    <div class="modal">
+      <h3>Shipping Address</h3>
+      <textarea id="addressInput" placeholder="Enter your full shipping address…"></textarea>
+      <div id="modalMsg"></div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+        <button class="btn-primary" onclick="placeOrder()">Place Order</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    renderNavbar();
+
+    if (!getToken()) window.location.href = '/login.html';
+
+    async function loadCart() {
+      const el = document.getElementById('content');
+      try {
+        const { items, total } = await api.cart.get();
+        if (!items.length) {
+          el.innerHTML = `
+            <div class="empty-state">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.3 2.3A1 1 0 006 17h12M10 21a1 1 0 100-2 1 1 0 000 2zm7 0a1 1 0 100-2 1 1 0 000 2z"/></svg>
+              <h3>Your cart is empty</h3>
+              <p>Looks like you haven't added anything yet.</p>
+              <br><a href="/index.html" class="btn-primary" style="display:inline-block;padding:.6rem 1.5rem">Start Shopping</a>
+            </div>`;
+          return;
+        }
+        el.innerHTML = `
+          <div class="cart-layout">
+            <div class="cart-items-list" id="itemsList">
+              ${items.map(item => cartItemHTML(item)).join('')}
+            </div>
+            <div class="order-summary">
+              <h3>Order Summary</h3>
+              <div class="summary-row"><span>${items.reduce((s,i)=>s+i.quantity,0)} item(s)</span><span>$${total.toFixed(2)}</span></div>
+              <div class="summary-row"><span>Shipping</span><span>Free</span></div>
+              <div class="summary-row total"><span>Total</span><span>$${total.toFixed(2)}</span></div>
+              <button class="btn-checkout" onclick="openModal()">Proceed to Checkout</button>
+            </div>
+          </div>`;
+      } catch (e) { el.innerHTML = `<p class="loading">${e.message}</p>`; }
+    }
+
+    function cartItemHTML(item) {
+      return `
+        <div class="cart-item" id="ci-${item.product_id}">
+          <img src="${item.image_url}" alt="${item.name}">
+          <div class="cart-item-info">
+            <h4>${item.name}</h4>
+            <div class="price">$${item.price.toFixed(2)} each</div>
+          </div>
+          <div class="cart-item-controls">
+            <button class="qty-btn" onclick="updateQty(${item.product_id},${item.quantity-1})">−</button>
+            <span class="qty-val">${item.quantity}</span>
+            <button class="qty-btn" onclick="updateQty(${item.product_id},${item.quantity+1})">+</button>
+          </div>
+          <div class="cart-item-subtotal">$${item.subtotal.toFixed(2)}</div>
+          <button class="btn-remove" onclick="removeItem(${item.product_id})" title="Remove">✕</button>
+        </div>`;
+    }
+
+    async function updateQty(pid, qty) {
+      try {
+        await api.cart.update({ product_id: pid, quantity: qty });
+        loadCart(); refreshCartCount();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function removeItem(pid) {
+      try {
+        await api.cart.remove(pid);
+        loadCart(); refreshCartCount();
+      } catch (e) { alert(e.message); }
+    }
+
+    function openModal()  { document.getElementById('checkoutModal').style.display = 'flex'; }
+    function closeModal() { document.getElementById('checkoutModal').style.display = 'none'; }
+
+    async function placeOrder() {
+      const address = document.getElementById('addressInput').value.trim();
+      if (!address) { document.getElementById('modalMsg').innerHTML = '<div class="alert alert-error">Please enter your address.</div>'; return; }
+      try {
+        const { order_id } = await api.orders.place({ shipping_address: address });
+        closeModal();
+        window.location.href = `/orders.html?success=${order_id}`;
+      } catch (e) {
+        document.getElementById('modalMsg').innerHTML = `<div class="alert alert-error">${e.message}</div>`;
+      }
+    }
+
+    loadCart();
+  </script>
+</body>
+</html>

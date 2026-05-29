@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Explore — SocialHub</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar-left">
+    <div class="brand">SocialHub</div>
+    <a href="/index.html" class="nav-item"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg> Home</a>
+    <a href="/explore.html" class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg> Explore</a>
+    <a href="#" id="profileLink" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
+    <div style="flex:1"></div>
+    <div class="nav-profile" id="navProfile">
+      <div id="navAvatar"></div>
+      <div><div class="nav-profile-name" id="navName"></div><div class="nav-profile-user" id="navUser"></div></div>
+    </div>
+    <a href="#" onclick="logout()" style="color:var(--muted);font-size:.85rem;padding:.5rem 1rem">Log out</a>
+  </aside>
+
+  <main class="main-col">
+    <div class="col-header">Explore</div>
+    <div id="feed"><p class="loading">Loading…</p></div>
+  </main>
+
+  <aside class="sidebar-right">
+    <div class="widget">
+      <input class="search-input" type="text" placeholder="Search people…" id="searchInput" oninput="searchUsers()">
+      <div class="search-results" id="searchResults"></div>
+    </div>
+  </aside>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+  const user = getUser();
+  if (user) {
+    document.getElementById('navName').textContent = user.name;
+    document.getElementById('navUser').textContent  = '@' + user.username;
+    document.getElementById('navAvatar').innerHTML  = avatarHTML(user.name, 38);
+    document.getElementById('profileLink').href     = `/profile.html?id=${user.id}`;
+  }
+
+  function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>'); }
+
+  function postCardHTML(p) {
+    return `
+      <div class="post-card" id="post-${p.id}">
+        <div onclick="location.href='/profile.html?id=${p.author?.id}'" style="cursor:pointer">${avatarHTML(p.author?.name||'?',42)}</div>
+        <div class="post-body">
+          <div class="post-header">
+            <span class="post-name" style="cursor:pointer" onclick="location.href='/profile.html?id=${p.author?.id}'">${p.author?.name||'Unknown'}</span>
+            <span class="post-username">@${p.author?.username||''}</span>
+            <span class="post-time">${relTime(p.created_at)}</span>
+          </div>
+          <div class="post-content">${escHtml(p.content)}</div>
+          <div class="post-actions">
+            <button class="action-btn ${p.liked_by_me?'liked':''}" onclick="toggleLike('${p.id}',this)">
+              <svg viewBox="0 0 24 24" fill="${p.liked_by_me?'currentColor':'none'}" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+              <span>${p.likes}</span>
+            </button>
+            <button class="action-btn" onclick="toggleComments('${p.id}')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span id="cc-${p.id}">${p.comment_count}</span>
+            </button>
+          </div>
+          <div class="comments-section" id="comments-${p.id}">
+            <div id="comments-list-${p.id}"></div>
+            <div class="comment-form">
+              <input type="text" placeholder="Add a comment…" id="comment-input-${p.id}" onkeydown="if(event.key==='Enter')submitComment('${p.id}')">
+              <button onclick="submitComment('${p.id}')">Reply</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  async function load() {
+    const el = document.getElementById('feed');
+    try {
+      const posts = await api.posts.explore();
+      el.innerHTML = posts.length ? posts.map(postCardHTML).join('') : '<div class="empty-state"><p>No posts yet.</p></div>';
+    } catch (e) { el.innerHTML = `<p class="loading">${e.message}</p>`; }
+  }
+
+  async function toggleLike(id, btn) {
+    if (!user) { location.href = '/login.html'; return; }
+    try {
+      const { liked, likes } = await api.posts.like(id);
+      btn.classList.toggle('liked', liked);
+      btn.querySelector('svg').setAttribute('fill', liked ? 'currentColor' : 'none');
+      btn.querySelector('span').textContent = likes;
+    } catch (e) { alert(e.message); }
+  }
+
+  async function toggleComments(postId) {
+    const section = document.getElementById(`comments-${postId}`);
+    section.classList.toggle('open');
+    if (section.classList.contains('open') && !section.dataset.loaded) {
+      const list = document.getElementById(`comments-list-${postId}`);
+      try {
+        const comments = await api.posts.comments(postId);
+        list.innerHTML = comments.length ? comments.map(c => `
+          <div class="comment-item">
+            ${avatarHTML(c.author?.name||'?',28)}
+            <div class="comment-body">
+              <span class="comment-author">${c.author?.name||'Unknown'}</span>
+              <div class="comment-text">${escHtml(c.content)}</div>
+              <div class="comment-time">${relTime(c.created_at)}</div>
+            </div>
+          </div>`).join('') : '<p style="color:var(--muted);font-size:.85rem">No comments yet.</p>';
+      } catch (e) { list.innerHTML = `<p style="color:red;font-size:.85rem">${e.message}</p>`; }
+      section.dataset.loaded = '1';
+    }
+  }
+
+  async function submitComment(postId) {
+    if (!user) { location.href = '/login.html'; return; }
+    const input = document.getElementById(`comment-input-${postId}`);
+    const content = input.value.trim();
+    if (!content) return;
+    try {
+      const c = await api.posts.addComment(postId, { content });
+      input.value = '';
+      const list = document.getElementById(`comments-list-${postId}`);
+      list.insertAdjacentHTML('beforeend', `
+        <div class="comment-item">
+          ${avatarHTML(c.author?.name||'?',28)}
+          <div class="comment-body">
+            <span class="comment-author">${c.author?.name||'Unknown'}</span>
+            <div class="comment-text">${escHtml(c.content)}</div>
+            <div class="comment-time">just now</div>
+          </div>
+        </div>`);
+      const cc = document.getElementById(`cc-${postId}`);
+      if (cc) cc.textContent = parseInt(cc.textContent) + 1;
+    } catch (e) { alert(e.message); }
+  }
+
+  let searchTimer;
+  async function searchUsers() {
+    const q = document.getElementById('searchInput').value.trim();
+    clearTimeout(searchTimer);
+    if (!q) { document.getElementById('searchResults').innerHTML = ''; return; }
+    searchTimer = setTimeout(async () => {
+      try {
+        const users = await api.users.search(q);
+        document.getElementById('searchResults').innerHTML = users.map(u => `
+          <div class="user-suggestion" onclick="location.href='/profile.html?id=${u.id}'">
+            ${avatarHTML(u.name,32)}
+            <div><div class="suggestion-name">${u.name}</div><div class="suggestion-user">@${u.username}</div></div>
+          </div>`).join('') || '<p style="color:var(--muted);font-size:.85rem">No results.</p>';
+      } catch {}
+    }, 300);
+  }
+
+  load();
+</script>
+</body>
+</html>

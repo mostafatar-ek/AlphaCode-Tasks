@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShopNow – Products</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header class="navbar" id="navbar"></header>
+
+  <section class="hero">
+    <h1>Find What You Love</h1>
+    <p>Quality products at great prices, delivered to your door.</p>
+    <button class="btn-hero" onclick="document.getElementById('shop').scrollIntoView({behavior:'smooth'})">Shop Now</button>
+  </section>
+
+  <main class="container" id="shop">
+    <div class="filters">
+      <input type="text" id="search" placeholder="Search products…">
+      <select id="categoryFilter"><option value="">All Categories</option></select>
+      <select id="sortFilter">
+        <option value="">Default</option>
+        <option value="price_asc">Price: Low to High</option>
+        <option value="price_desc">Price: High to Low</option>
+        <option value="name">Name A–Z</option>
+      </select>
+    </div>
+    <div class="product-grid" id="grid">
+      <p class="loading">Loading products…</p>
+    </div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    renderNavbar();
+
+    async function loadCategories() {
+      const cats = await api.products.categories();
+      const sel = document.getElementById('categoryFilter');
+      cats.forEach(c => sel.insertAdjacentHTML('beforeend', `<option value="${c}">${c}</option>`));
+    }
+
+    async function loadProducts() {
+      const search   = document.getElementById('search').value.trim();
+      const category = document.getElementById('categoryFilter').value;
+      const sort     = document.getElementById('sortFilter').value;
+      const grid     = document.getElementById('grid');
+      grid.innerHTML = '<p class="loading">Loading…</p>';
+      try {
+        const products = await api.products.list({ search, category, sort });
+        if (!products.length) { grid.innerHTML = '<p class="loading">No products found.</p>'; return; }
+        grid.innerHTML = products.map(p => `
+          <div class="product-card" onclick="location.href='/product.html?id=${p.id}'">
+            <img src="${p.image_url}" alt="${p.name}" loading="lazy">
+            <div class="card-body">
+              <span class="card-category">${p.category}</span>
+              <h3 class="card-name">${p.name}</h3>
+              <div class="card-price">$${p.price.toFixed(2)}</div>
+              <div class="card-stock ${p.stock === 0 ? 'out' : p.stock <= 3 ? 'low' : ''}">
+                ${p.stock === 0 ? 'Out of stock' : p.stock <= 3 ? `Only ${p.stock} left` : 'In stock'}
+              </div>
+              <button class="btn-add" onclick="addToCart(event,${p.id})" ${p.stock === 0 ? 'disabled' : ''}>
+                Add to Cart
+              </button>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        grid.innerHTML = `<p class="loading">${e.message}</p>`;
+      }
+    }
+
+    async function addToCart(e, product_id) {
+      e.stopPropagation();
+      if (!getToken()) { window.location.href = '/login.html'; return; }
+      const btn = e.target;
+      btn.disabled = true; btn.textContent = 'Adding…';
+      try {
+        await api.cart.add({ product_id, quantity: 1 });
+        btn.textContent = 'Added ✓';
+        refreshCartCount();
+        setTimeout(() => { btn.disabled = false; btn.textContent = 'Add to Cart'; }, 1500);
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false; btn.textContent = 'Add to Cart';
+      }
+    }
+
+    let debounce;
+    document.getElementById('search').addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(loadProducts, 300); });
+    document.getElementById('categoryFilter').addEventListener('change', loadProducts);
+    document.getElementById('sortFilter').addEventListener('change', loadProducts);
+
+    loadCategories();
+    loadProducts();
+  </script>
+</body>
+</html>

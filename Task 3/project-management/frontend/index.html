@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — TaskFlow</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="app-layout">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">Task<span>Flow</span></div>
+    <a href="/index.html" class="nav-item active">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+      Dashboard
+    </a>
+    <a href="#" class="nav-item nav-notif" id="notifBell">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      Notifications
+      <span class="notif-badge" id="notifBadge"></span>
+    </a>
+    <div class="notif-panel" id="notifPanel"></div>
+    <div class="sidebar-spacer"></div>
+    <div class="sidebar-user" id="sidebarUser">
+      <div id="navAvatar"></div>
+      <div>
+        <div class="sidebar-user-name" id="navName"></div>
+        <div class="sidebar-user-email" id="navEmail"></div>
+      </div>
+    </div>
+    <div class="sidebar-logout"><a href="#" onclick="logout()">Log out</a></div>
+  </aside>
+
+  <!-- Main -->
+  <div class="main-content">
+    <div class="page-header" style="display:flex;align-items:center;justify-content:space-between;padding:24px 28px 0">
+      <div>
+        <div class="page-title">My Projects</div>
+        <div class="page-sub">All the projects you're part of</div>
+      </div>
+      <button class="btn btn-primary" onclick="openNewProjectModal()">+ New Project</button>
+    </div>
+    <div class="projects-grid" id="projectsGrid">
+      <p class="loading" style="grid-column:1/-1">Loading…</p>
+    </div>
+  </div>
+</div>
+
+<!-- New Project Modal -->
+<div class="modal-overlay" id="newProjectModal" style="display:none">
+  <div class="modal">
+    <h3>New Project</h3>
+    <div class="form-group">
+      <label>Project Name</label>
+      <input type="text" id="newProjectName" placeholder="e.g. Website Redesign" maxlength="80">
+    </div>
+    <div class="form-group">
+      <label>Description <small style="color:var(--muted)">(optional)</small></label>
+      <textarea id="newProjectDesc" rows="3" placeholder="What's this project about?"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeNewProjectModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="createProject()">Create</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+  const user = getUser();
+  if (!user) location.href = '/login.html';
+
+  document.getElementById('navName').textContent  = user.name;
+  document.getElementById('navEmail').textContent = user.email;
+  document.getElementById('navAvatar').innerHTML  = avatarHTML(user.name, 36);
+
+  setupNotifBell();
+
+  async function loadProjects() {
+    const grid = document.getElementById('projectsGrid');
+    try {
+      const projects = await api.projects.list();
+      if (!projects.length) {
+        grid.innerHTML = `
+          <div class="add-project-card project-card" onclick="openNewProjectModal()" style="cursor:pointer;min-height:140px">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            Create your first project
+          </div>`;
+        return;
+      }
+      grid.innerHTML = projects.map(p => `
+        <div class="project-card" onclick="location.href='/project.html?id=${p.id}'">
+          <div class="project-card-name">${escHtml(p.name)}</div>
+          <div class="project-card-desc">${escHtml(p.description) || '<em style="color:var(--muted)">No description</em>'}</div>
+          <div class="project-card-meta">
+            <div class="project-card-stats">
+              <span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                ${p.task_count} tasks
+              </span>
+              <span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                ${p.member_count} members
+              </span>
+            </div>
+            ${p.owner_id === user.id ? '<span style="font-size:.72rem;color:var(--primary);font-weight:600">Owner</span>' : ''}
+          </div>
+        </div>`).join('') +
+        `<div class="add-project-card project-card" onclick="openNewProjectModal()" style="cursor:pointer;min-height:100px">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          New Project
+        </div>`;
+    } catch (e) { grid.innerHTML = `<p class="loading" style="color:red">${e.message}</p>`; }
+  }
+
+  function openNewProjectModal() { document.getElementById('newProjectModal').style.display = 'flex'; }
+  function closeNewProjectModal() { document.getElementById('newProjectModal').style.display = 'none'; }
+
+  async function createProject() {
+    const name = document.getElementById('newProjectName').value.trim();
+    const description = document.getElementById('newProjectDesc').value.trim();
+    if (!name) return alert('Project name is required');
+    try {
+      const p = await api.projects.create({ name, description });
+      closeNewProjectModal();
+      document.getElementById('newProjectName').value = '';
+      document.getElementById('newProjectDesc').value = '';
+      location.href = `/project.html?id=${p.id}`;
+    } catch (e) { alert(e.message); }
+  }
+
+  document.getElementById('newProjectName').addEventListener('keydown', e => {
+    if (e.key === 'Enter') createProject();
+  });
+
+  loadProjects();
+</script>
+</body>
+</html>

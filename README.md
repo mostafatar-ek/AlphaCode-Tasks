@@ -58,3 +58,30 @@ npm install
 npm run dev
 ```
 Open http://localhost:4000
+
+---
+
+## Task 3 — Project Management Tool
+
+A real-time project and task tracking app called **TaskFlow** built with Express.js + Socket.IO + HTML/CSS/JS frontend.
+
+### Features
+- User registration & login with JWT authentication
+- Create and manage projects with member invitations
+- Create, assign, and track tasks within projects
+- Real-time updates via Socket.IO (task changes, notifications)
+- Per-user notification system
+- Project and task detail pages
+- User directory and profile management
+
+### Tech Stack
+- **Backend:** Node.js, Express.js, @seald-io/nedb, bcryptjs, jsonwebtoken, socket.io, cors
+- **Frontend:** HTML5, CSS3, Vanilla JavaScript
+
+### Running Task 3
+```bash
+cd "Task 3/project-management/backend"
+npm install
+npm run dev
+```
+Open http://localhost:5000
